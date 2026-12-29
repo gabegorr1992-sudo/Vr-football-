@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Passer VR</title><link rel="manifest" href="manifest.json">
+<style>body{margin:0;overflow:hidden;font-family:sans-serif;color:#fff}#ui{position:fixed;left:12px;top:12px;background:#12315c;padding:12px 16px;border-radius:6px;max-width:300px}button{font-size:18px;padding:10px 18px;background:#ffd400;border:0;border-radius:4px}</style></head><body>
+<div id="ui"><b>Pocket Passer VR</b><p>Headset: pull trigger to snap, swing your arm and let go to throw.<br>Computer: click to snap, hold and release to throw, drag to look.</p><button id="vr" disabled>Checking for headset</button></div>
+<script>onerror=(m,f,l)=>{document.getElementById('ui').innerHTML='Game error: '+m+' (line '+l+')'}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE||document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>')</script>
+<script>
+const V=THREE.Vector3,scene=new THREE.Scene();scene.background=new THREE.Color(0x8fc7ee);
+const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,400),rig=new THREE.Group();rig.add(cam);scene.add(rig);cam.position.y=1.7;cam.rotation.order='YXZ';
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);r.xr.enabled=true;document.body.appendChild(r.domElement);
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)};
+scene.add(new THREE.HemisphereLight(0xffffff,0x335522,.85));scene.fog=new THREE.Fog(0x8fc7ee,90,260);
+r.shadowMap.enabled=true;const sun=new THREE.DirectionalLight(0xfff2d0,.7);sun.position.set(20,40,-30);sun.target.position.set(0,0,-55);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,far:160});scene.add(sun,sun.target);
+function box(w,h,d,c,x,y,z,p){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);m.receiveShadow=true;(p||scene).add(m);return m}
+for(let y=-10;y<110;y+=10){const end=y<0||y>=100;box(48,.1,10,end?0x12315c:(y/10%2?0x2f7d32:0x378a3a),0,-.05,-y-5)}
+for(let y=0;y<=100;y+=5)box(48,.02,.12,0xffffff,0,.01,-y);
+for(const s of[-1,1]){box(.2,.02,120,0xffffff,s*24,.02,-50);const z=s>0?-110:10;box(.2,3,.2,0xffd400,0,1.5,z);box(6,.2,.2,0xffd400,0,3,z);box(.2,5,.2,0xffd400,-3,5.5,z);box(.2,5,.2,0xffd400,3,5.5,z)}
+{const n=2400,cr=new THREE.InstancedMesh(new THREE.BoxGeometry(.6,.8,.6),new THREE.MeshLambertMaterial(),n),o=new THREE.Object3D(),col=new THREE.Color(),pal=[0xffd400,0x12315c,0xc62828,0xffffff,0x333333];
+for(let i=0;i<n;i++){const s=i%2?1:-1,row=Math.floor(Math.random()*9);o.position.set(s*(27+row*1.1),1.2+row*.9,10-Math.random()*120);o.updateMatrix();cr.setMatrixAt(i,o.matrix);cr.setColorAt(i,col.set(pal[i%5]))}scene.add(cr);
+for(const s of[-1,1])for(let y=0;y<9;y++)box(1.1,.8+y*.9,124,0x777f8c,s*(27+y*1.1),(.8+y*.9)/2-.4,-50)}
+for(let y=10;y<100;y+=10)for(const s of[-1,1]){const c=document.createElement('canvas');c.width=256;c.height=128;const g=c.getContext('2d');g.fillStyle='#fff';g.font='bold 110px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(y>50?100-y:y,128,64);
+const m=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));m.rotation.set(-Math.PI/2,0,s*-Math.PI/2);m.position.set(s*17,.03,-y);scene.add(m)}
+const scrim=box(48,.03,.2,0x2266ff,0,.02,0),first=box(48,.03,.2,0xffd400,0,.025,0);
+function part(geo,c,x,y,z,p){const m=new THREE.Mesh(geo,new THREE.MeshPhongMaterial({color:c,shininess:40}));m.position.set(x,y,z);m.castShadow=true;p.add(m);return m}
+function limb(c,x,y,len,w,p){const j=new THREE.Group();j.position.set(x,y,0);p.add(j);part(new THREE.CylinderGeometry(w,w*.75,len,10),c,0,-len/2,0,j);return j}
+function player(c){const g=new THREE.Group();const torso=part(new THREE.CylinderGeometry(.34,.24,.7,12),c,0,1.22,0,g);torso.scale.z=.65;
+const pads=part(new THREE.SphereGeometry(.42,16,10),c,0,1.52,0,g);pads.scale.set(1.15,.45,.7);
+part(new THREE.SphereGeometry(.23,18,14),c,0,1.87,0,g);part(new THREE.BoxGeometry(.05,.05,.4),0xffffff,0,2.09,-.01,g);
+part(new THREE.TorusGeometry(.15,.018,6,14,Math.PI),0x333333,0,1.81,.19,g).rotation.x=Math.PI/2;
+g.legs=[-.15,.15].map(x=>limb(0xeeeeee,x,.9,.85,.12,g));g.arms=[-.47,.47].map(x=>limb(c,x,1.5,.65,.09,g));scene.add(g);return g}
+function run(g,dt){const d=Math.hypot(g.position.x-(g.px??g.position.x),g.position.z-(g.pz??g.position.z));g.px=g.position.x;g.pz=g.position.z;g.ph=(g.ph||0)+d*2.6;const a=d>dt?Math.sin(g.ph)*.9:0;g.legs[0].rotation.x=a;g.legs[1].rotation.x=-a;g.arms[0].rotation.x=-a;g.arms[1].rotation.x=a}
+const rec=[0,1,2].map(()=>player(0xffd400)),def=[0,1,2].map(()=>player(0xc62828)),rush=player(0xc62828);
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.14,12,8),new THREE.MeshLambertMaterial({color:0x7a3e16}));ball.scale.z=1.7;scene.add(ball);
+const cv=document.createElement('canvas');cv.width=1024;cv.height=384;const tx=new THREE.CanvasTexture(cv);
+const board=new THREE.Mesh(new THREE.PlaneGeometry(9,3.4),new THREE.MeshBasicMaterial({map:tx}));scene.add(board);
+let you=0,cpu=0,los=25,line=35,down=1,time=120,state='ready',msg='Pull trigger to snap',t=0,wait=0,vel=new V(),holder=null,charge=0,held=false;
+function hud(){const g=cv.getContext('2d');g.fillStyle='#0b1f3d';g.fillRect(0,0,1024,384);g.textAlign='center';g.fillStyle='#fff';g.font='bold 80px sans-serif';g.fillText(`YOU ${you}   CPU ${cpu}`,512,100);g.font='56px sans-serif';g.fillText(`Down ${down}, ${Math.max(1,Math.round(line-los))} to go, ball on ${Math.round(los)}`,512,195);g.fillText(`Time ${Math.floor(time/60)}:${String(Math.floor(time%60)).padStart(2,'0')}`,512,270);g.fillStyle='#ffd400';g.fillText(msg,512,350);tx.needsUpdate=true}
+function setup(){state='ready';t=0;holder=null;rig.position.set(0,0,-(los-4));scrim.position.z=-los;first.position.z=-line;board.position.set(0,7,-(los+30));
+[-9,2,10].forEach((x,i)=>{rec[i].position.set(x,0,-(los-.3));def[i].position.set(x+1,0,-(los+5));
+rec[i].userData={x,type:Math.floor(Math.random()*3),dir:Math.random()<.5?-1:1,cut:5+Math.random()*9,spd:5.2+Math.random()*1.3}});
+rush.position.set(0,0,-(los+3));hud()}
+function end(text,gain){state='dead';wait=2.5;msg=text;
+if(gain!==null){los+=gain;if(los>=100){you+=7;msg='Touchdown!';newDrive()}else if(los>=line){down=1;line=Math.min(100,los+10);msg+=' First down'}else if(++down>4)turnover('Turnover on downs')}hud()}
+function newDrive(){los=25;line=35;down=1}
+function turnover(text){const p=Math.random(),n=p<.3?7:p<.55?3:0;cpu+=n;msg=text+'. CPU scores '+n;newDrive()}
+function snap(){if(state==='over'){you=cpu=0;time=120;newDrive();msg='Pull trigger to snap';setup()}else if(state==='ready'){state='live';t=0;msg='Throw it';hud()}}
+function throwBall(from,v){if(state!=='live')return;state='air';ball.position.copy(from);vel.copy(v);msg='Ball is up';hud()}
+const hands=[0,1].map(i=>{const c=r.xr.getController(i);rig.add(c);box(.08,.08,.14,0xffffff,0,0,0,c);const h={c,hist:[],grab:false};
+c.addEventListener('selectstart',()=>{if(state!=='live')snap();else{h.grab=true;holder=h}});
+c.addEventListener('selectend',()=>{if(holder===h&&h.grab&&h.hist.length>1){const a=h.hist[0],b=h.hist[h.hist.length-1],v=b.p.clone().sub(a.p).divideScalar(Math.max(.02,b.t-a.t)).multiplyScalar(2.2);if(v.length()>3){v.clampLength(0,32);throwBall(b.p,v);holder=null}}h.grab=false});return h});
+let drag=false,moved=0;
+r.domElement.onpointerdown=()=>{drag=true;moved=0;if(state==='live'){held=true;charge=0}};
+onpointermove=e=>{if(drag){moved+=Math.abs(e.movementX)+Math.abs(e.movementY);cam.rotation.y-=e.movementX*.003;cam.rotation.x-=e.movementY*.003}};
+onpointerup=e=>{if(e.target!==r.domElement){drag=held=false;return}drag=false;if(held){held=false;const d=cam.getWorldDirection(new V());d.y+=.25;throwBall(cam.getWorldPosition(new V()),d.normalize().multiplyScalar(12+Math.min(charge,1.2)*16))}else if(moved<8)snap()};
+function move(o,x,z,s,dt){const dx=x-o.position.x,dz=z-o.position.z,d=Math.hypot(dx,dz);if(d>.05){const k=Math.min(1,s*dt/d);o.position.x+=dx*k;o.position.z+=dz*k;o.rotation.y=Math.atan2(dx,dz)}}
+const clock=new THREE.Clock();let tick=0,now=0;
+r.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);now+=dt;
+for(const h of hands){h.hist.push({p:h.c.getWorldPosition(new V()),t:now});while(h.hist.length>6)h.hist.shift()}
+if(held)charge+=dt;
+if(state==='live'||state==='air'){t+=dt;time=Math.max(0,time-dt);
+rec.forEach((m,i)=>{const u=m.userData,run=-m.position.z-los;let x=u.x,z=m.position.z-10;if(run>u.cut){if(u.type===1)x=u.x+u.dir*12,z=m.position.z-1;if(u.type===2)x=u.x+u.dir*4,z=m.position.z+(run>u.cut+1?0:2)}x=Math.max(-22,Math.min(22,x));z=Math.max(-108,z);move(m,x,z,u.spd,dt);move(def[i],m.position.x+.8,m.position.z-.5,4.9,dt)})}
+if(state==='live'){const p=cam.getWorldPosition(new V());if(t>1.5)move(rush,p.x,p.z,2.3,dt);
+ball.position.copy(holder?holder.c.getWorldPosition(new V()):p.clone().add(new V(.25,-.45,-.6).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()))));
+if(Math.hypot(rush.position.x-p.x,rush.position.z-p.z)<.9)end('Sacked!',Math.max(-6,-p.z-los))}
+else if(state==='air'){vel.y-=9.8*dt;ball.position.addScaledVector(vel,dt);ball.lookAt(ball.position.clone().add(vel));
+const near=m=>Math.hypot(m.position.x-ball.position.x,m.position.z-ball.position.z),y=ball.position.y;
+if(y>.4&&y<2.7){const a=rec.reduce((a,b)=>near(a)<near(b)?a:b),d=def.reduce((a,b)=>near(a)<near(b)?a:b);
+if(near(d)<.6&&near(d)<near(a)){if(Math.random()<.4){state='dead';wait=2.5;turnover('Intercepted');hud()}else end('Knocked down.',0)}
+else if(near(a)<1.3){ball.position.set(a.position.x,1.3,a.position.z);const g=-a.position.z-los;end(`Caught, ${Math.round(g)} yards.`,g)}}
+if(state==='air'&&y<.15)end('Incomplete.',0)}
+else if(state==='dead'&&(wait-=dt)<=0){if(time<=0){state='over';msg=(you>cpu?'You win':you<cpu?'CPU wins':'Tie game')+'. Trigger to replay';hud()}else{msg='Pull trigger to snap';setup()}}
+[...rec,...def,rush].forEach(m=>run(m,dt));if((tick+=dt)>.5){tick=0;hud()}r.render(scene,cam)});
+setup();
+const btn=document.getElementById('vr'),ui=document.getElementById('ui');
+(navigator.xr?navigator.xr.isSessionSupported('immersive-vr'):Promise.resolve(false)).catch(()=>false).then(ok=>{btn.textContent=ok?'Play in VR':'No headset found';btn.disabled=!ok});
+btn.onclick=async()=>{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});cam.position.set(0,0,0);r.xr.setReferenceSpaceType('local-floor');await r.xr.setSession(s);ui.style.display='none';s.onend=()=>{ui.style.display='';cam.position.y=1.7}};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
