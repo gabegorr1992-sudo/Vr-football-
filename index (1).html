@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>College Football VR</title>
+<style>body{margin:0;overflow:hidden;font-family:sans-serif}#b{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:14px 24px;font-size:18px}</style>
+</head><body><button id="b">Checking VR…</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const R=new T.WebGLRenderer({antialias:true});
+R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.appendChild(R.domElement);
+const S=new T.Scene();S.background=new T.Color(0x0b1830);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,400);
+const rig=new T.Group();rig.add(cam);S.add(rig);cam.position.set(0,1.65,0);
+S.add(new T.HemisphereLight(0xffffff,0x335533,1.1));
+const mat=c=>new T.MeshLambertMaterial({color:c});
+function mesh(g,c,x=0,y=0,z=0,p=S){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);p.add(m);return m}
+const box=(w,h,d,c,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),c,x,y,z,p);
+
+// field and stadium
+box(49,.1,110,0x2f7d32,0,-.05,-30);
+for(let z=20;z>=-80;z-=4.57)box(49,.02,.12,0xffffff,0,.01,z);
+box(49,.03,9,0x7a1f2b,0,0,-74);
+for(const x of[-28,28])for(let i=0;i<8;i++)box(2,1,110,i%2?0x555a66:0x454a55,x+Math.sign(x)*i*2,i,-30);
+const pts=[],col=[],c=new T.Color();
+for(let i=0;i<5000;i++){const s=i%2?1:-1,r=Math.random()*8|0;pts.push(s*(28+r*2),r+.8,25-Math.random()*110);c.setHSL(Math.random(),.6,.6);col.push(c.r,c.g,c.b)}
+const cg=new T.BufferGeometry();cg.setAttribute('position',new T.Float32BufferAttribute(pts,3));cg.setAttribute('color',new T.Float32BufferAttribute(col,3));
+S.add(new T.Points(cg,new T.PointsMaterial({size:.5,vertexColors:true})));
+for(const x of[-2.8,2.8])box(.15,9,.15,0xffd400,x,4.5,-79);box(5.75,.15,.15,0xffd400,0,3,-79);
+
+// scoreboard
+const cv=document.createElement('canvas');cv.width=1024;cv.height=256;
+const tx=new T.CanvasTexture(cv),ctx=cv.getContext('2d');
+const sb=new T.Mesh(new T.PlaneGeometry(16,4),new T.MeshBasicMaterial({map:tx}));sb.position.set(0,11,-50);S.add(sb);
+let comp=0,att=0,yds=0,msg='Grab the ball, then throw';
+function board(){ctx.fillStyle='#000';ctx.fillRect(0,0,1024,256);ctx.fillStyle='#fc3';ctx.textAlign='center';ctx.font='bold 64px sans-serif';ctx.fillText(`${comp}/${att}   ${yds} YDS`,512,100);ctx.fillStyle='#fff';ctx.font='48px sans-serif';ctx.fillText(msg,512,190);tx.needsUpdate=true}
+
+// players
+function player(jersey){const g=new T.Group(),legs=[],arms=[];
+ box(.62,.6,.34,jersey,0,1.25,0,g);box(.85,.2,.42,jersey,0,1.55,0,g);
+ mesh(new T.SphereGeometry(.21,12,10),jersey,0,1.85,0,g);box(.25,.04,.04,0xdddddd,0,1.8,-.22,g);
+ for(const s of[-1,1]){for(const[list,x,y,w,h,col]of[[legs,.17,.95,.22,.95,0xd8d8d8],[arms,.45,1.52,.15,.68,0xc68e6a]]){const p=new T.Group();p.position.set(s*x,y,0);box(w,h,w,col,0,-h/2,0,p);g.add(p);list.push(p)}}
+ S.add(g);return{g,legs,arms}}
+const wr=[-12,1,12].map(x=>Object.assign(player(0x1d4ed8),{x}));
+const db=[0,1,2].map(()=>player(0xb91c1c));
+[-2,0,2].forEach(x=>{player(0x1d4ed8).g.position.set(x,0,-1.5);player(0xb91c1c).g.position.set(x,0,-2.6)});
+
+// ball
+const ball=new T.Group();S.add(ball);
+mesh(new T.SphereGeometry(.09,16,12),0x7b3f16,0,0,0,ball).scale.set(1,1,1.65);
+box(.015,.01,.13,0xffffff,0,.092,0,ball);
+let state,vel=V(),holder=null,timer=0,pt=0,spin=0;
+function reset(){state='ready';holder=null;pt=0;rig.position.set(0,0,5);ball.position.set(.15,1.15,4.55);ball.rotation.set(0,0,0);
+ wr.forEach((w,i)=>{w.g.position.set(w.x,0,-1.5);w.cut=8+Math.random()*14;w.dir=[1,Math.random()<.5?-1:1,-1][i];w.speed=5+Math.random()*1.5;
+  db[i].g.position.set(w.x+1,0,-6);db[i].speed=w.speed*(.8+Math.random()*.15)});board()}
+function end(m){if(state==='dead')return;state='dead';msg=m;timer=2.5;board()}
+function launch(v){vel.copy(v);state='air';att++;holder=null;msg='Ball is in the air';board()}
+
+// hands
+const hands=[0,1].map(i=>{const g=R.xr.getControllerGrip(i),ray=R.xr.getController(i),h={g,src:null,hist:[],btn:false};
+ box(.07,.05,.12,0xc68e6a,0,0,0,g);rig.add(g,ray);
+ ray.addEventListener('connected',e=>h.src=e.data);
+ ray.addEventListener('squeezestart',()=>{if(state==='ready'&&g.getWorldPosition(V()).distanceTo(ball.position)<.4){state='held';holder=h;h.hist=[];msg='Release grip to throw';board()}});
+ ray.addEventListener('squeezeend',()=>{if(holder!==h)return;const a=h.hist[0],z=h.hist[h.hist.length-1];
+  const v=a&&z.t>a.t?z.p.clone().sub(a.p).divideScalar(z.t-a.t):V();
+  if(v.length()<2){state='ready';holder=null;return}launch(v.multiplyScalar(1.7).clampLength(0,32))});
+ return h});
+
+// phone preview: tap the field to throw there
+R.domElement.addEventListener('pointerdown',e=>{if(R.xr.isPresenting||state!=='ready')return;
+ const ray=new T.Raycaster();ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
+ const p=V();if(!ray.ray.intersectPlane(new T.Plane(V(0,1,0),-1.3),p))p.copy(ray.ray.at(30,V()));
+ const d=p.sub(ball.position),t=Math.max(.6,d.length()/20);launch(V(d.x/t,d.y/t+4.9*t,d.z/t))});
+
+let snap=false;
+function input(dt){for(const h of hands){const gp=h.src&&h.src.gamepad;if(!gp)continue;const x=gp.axes[2]||0,y=gp.axes[3]||0;
+ if(h.src.handedness==='left'){const f=cam.getWorldDirection(V());f.y=0;f.normalize();const r=V(-f.z,0,f.x);
+  const sp=(gp.buttons[0]&&gp.buttons[0].pressed)?7:3.5;
+  if(Math.hypot(x,y)>.15)rig.position.addScaledVector(f,-y*sp*dt).addScaledVector(r,x*sp*dt)}
+ else{if(Math.abs(x)>.7&&!snap){const a=-Math.sign(x)*Math.PI/6,head=cam.getWorldPosition(V()),off=rig.position.clone().sub(head);off.y=0;
+    off.applyAxisAngle(V(0,1,0),a);rig.position.set(head.x+off.x,0,head.z+off.z);rig.rotation.y+=a;snap=true}
+  if(Math.abs(x)<.3)snap=false;
+  const A=gp.buttons[4]&&gp.buttons[4].pressed;if(A&&!h.btn)reset();h.btn=A}}}
+
+function run(p,tx,tz,sp,dt){const d=V(tx-p.g.position.x,0,tz-p.g.position.z),n=d.length();if(n<.2)return;
+ d.divideScalar(n);p.g.position.addScaledVector(d,Math.min(n,sp*dt));p.g.rotation.y=Math.atan2(-d.x,-d.z);
+ const s=Math.sin(performance.now()*.012);p.legs.forEach((l,i)=>l.rotation.x=(i?s:-s)*.8);p.arms.forEach((a,i)=>a.rotation.x=(i?-s:s)*.7)}
+
+const clock=new T.Clock();
+R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);if(R.xr.isPresenting)input(dt);
+ if(state==='held'){rig.updateMatrixWorld(true);holder.g.getWorldPosition(ball.position);holder.g.getWorldQuaternion(ball.quaternion);
+  const t=performance.now()/1000;holder.hist.push({p:ball.position.clone(),t});while(holder.hist.length>2&&t-holder.hist[0].t>.09)holder.hist.shift()}
+ if(state==='held'||state==='air'){pt+=dt;wr.forEach((w,i)=>{const p=w.g.position,deep=-1.5-w.cut;
+   if(state==='air')run(w,ball.position.x+vel.x*.5,ball.position.z+vel.z*.5,w.speed,dt);
+   else if(p.z>deep+.3)run(w,w.x,deep,w.speed,dt);
+   else run(w,T.MathUtils.clamp(p.x+w.dir*5,-22,22),deep-3,w.speed,dt);
+   if(pt>.4)run(db[i],p.x+.6,p.z-.8,db[i].speed,dt)})}
+ if(state==='air'){vel.y-=9.8*dt;vel.multiplyScalar(1-.04*dt);ball.position.addScaledVector(vel,dt);
+  spin+=25*dt;ball.lookAt(ball.position.clone().add(vel));ball.rotateZ(spin);
+  const near=p=>Math.hypot(p.g.position.x-ball.position.x,p.g.position.z-ball.position.z)<.9&&ball.position.y>.5&&ball.position.y<2.5;
+  if(ball.position.z<-3||vel.y<0){
+   if(db.some(near))end(Math.random()<.3?'INTERCEPTED!':'Pass broken up');
+   else if(wr.some(near)){const y=Math.max(0,Math.round((-1.5-ball.position.z)*1.094));comp++;yds+=y;end(`CAUGHT! ${y} yards`)}}
+  if(ball.position.y<.1)end('Incomplete')}
+ if(state==='dead'){if(ball.position.y>.1){vel.y-=9.8*dt;ball.position.addScaledVector(vel,dt*.3)}if((timer-=dt)<0){msg='Grab the ball, then throw';reset()}}
+ R.render(S,cam)});
+
+const b=document.getElementById('b');
+(navigator.xr?navigator.xr.isSessionSupported('immersive-vr'):Promise.resolve(false)).catch(()=>false).then(ok=>{
+ b.textContent=ok?'Enter VR':'No headset: tap the field to throw';
+ if(ok)b.onclick=async()=>{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});await R.xr.setSession(s);b.hidden=true;reset();s.addEventListener('end',()=>{b.hidden=false;cam.position.set(0,1.65,0);rig.rotation.y=0;reset()})}});
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+reset();
+</script></body></html>
